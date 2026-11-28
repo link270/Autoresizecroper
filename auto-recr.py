@@ -33,21 +33,33 @@ def findNewSize(size):
 def resize(img, size):
 	return img.resize((size,size), resample=Image.Resampling.LANCZOS)
 
-def stitch(imlist, numImgWide, numImgTall):
+def stitch(imlist):
+	side = math.ceil(math.sqrt(len(imlist)))
 	imgWidth = imlist[0].size[0]
 	imgHeight = imlist[0].size[1]
-	new_im = Image.new('RGB', (numImgWide * imgWidth,  numImgTall * imgHeight))
-	currentImg = 0
-	for i in range(numImgTall):
-		y = imgHeight * i
-		for j in range(numImgWide):
-			x = imgWidth * j
-			try:
-				new_im.paste(imlist[currentImg], (x,y))
-			except:
-				print("Image at " + str(currentImg) + " does not exist.")
-			currentImg = currentImg + 1
+	new_im = Image.new('RGB', (side * imgWidth, side * imgHeight))
+	for i, img in enumerate(imlist):
+		row, col = divmod(i, side)
+		new_im.paste(img, (col * imgWidth, row * imgHeight))
 	return new_im
+
+def save_collage(img, destination):
+	i = 0
+	while True:
+		name = 'Patchwork.jpeg' if i == 0 else f'Patchwork_{i}.jpeg'
+		path = os.path.join(destination, name)
+		try:
+			output = open(path, 'xb')
+		except FileExistsError:
+			i += 1
+			continue
+		try:
+			with output:
+				img.save(output, 'JPEG', quality=95, dpi=(300, 300))
+		except OSError:
+			os.remove(path)
+			raise
+		return
 
 #This section will resize and recrop all of the images then stitch them back together into one latger image containing all of the photos.
 if __name__ == '__main__':
@@ -67,16 +79,8 @@ if __name__ == '__main__':
 			print("Progress: " + str(int(percentage)) + "%")
 		progress = progress+1
 	print("Progress: 100% -stitching photos together now.")
-	rows = 28 * ((300 * mod)/float(size)) #int(math.sqrt(len(imlist)))
-	cols = 28 * ((300 * mod)/float(size)) #int(math.sqrt(len(imlist)))
-	fname = 'Patchwork.jpeg'
-	print(int(cols))
-	i = 0
 	shuffle(imlist)
-	while os.path.isfile(fname):
-		i = i+1
-		fname = 'Patchwork_' + str(i) + '.jpeg'
-	stitch(imlist, int(rows), int(cols)).save(sys.argv[2] + fname, 'JPEG', quality = 95, dpi = (300,300))
+	save_collage(stitch(imlist), sys.argv[2])
 		
 #This section will resize and crop the images and save them to the provided folder with the provided filetype
 #if __name__ == '__main__':

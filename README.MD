@@ -4,11 +4,11 @@
 
 ### Run with Python 3.15
 
-Install Pillow, then run the script with a source folder and an existing output folder. Include the trailing slash on the output folder.
+Install Pillow, then run the script with a source folder and an existing output folder.
 
 ```sh
 python -m pip install Pillow
-python auto-recr.py "photos" "output/"
+python auto-recr.py "photos" "output"
 ```
 
 Limitations:
@@ -19,9 +19,9 @@ Limitations:
 
 #### There is additional capabilitied to then stitch all the images together into a larger square image 
 
-* The amount of pictures must have a whole real number as it's square root, otherwise the large image wont be created properly.
+* The collage uses the smallest square grid that fits all the photos. Unused cells are black.
 
-* The image will be saved as a higher quality .jpeg file.
+* The collage is saved as `Patchwork.jpeg` in the output folder. If that name is taken, the script tries `Patchwork_1.jpeg`, `Patchwork_2.jpeg`, and so on.
 
 // TODO:
 
