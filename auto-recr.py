@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 
 ###
 # Author: Mitch Shelton (Link270)
@@ -14,15 +14,15 @@ from PIL import Image, ImageFilter
 from random import shuffle
 
 def generate_file_names(fnpat, rootdir):
-  for  dirpath, dirnames, filenames in os.walk(rootdir):
-	for filename in (filenames):
-	  if filename.lower().endswith(fnpat):
-		yield os.path.join(dirpath, filename)
+	for dirpath, dirnames, filenames in os.walk(rootdir):
+		for filename in filenames:
+			if filename.lower().endswith(fnpat):
+				yield os.path.join(dirpath, filename)
 
 def crop(img):
 	newSize = findNewSize(min(img.size))
-	h_padding = (newSize - img.size[0]) / 2
-	v_padding = (newSize - img.size[1]) / 2
+	h_padding = (newSize - img.size[0]) // 2
+	v_padding = (newSize - img.size[1]) // 2
 	return img.crop((-h_padding, -v_padding, img.size[0]+h_padding, img.size[1]+v_padding))
 
 def findNewSize(size):
@@ -31,21 +31,21 @@ def findNewSize(size):
 	return size
 
 def resize(img, size):
-	return img.resize((size,size), resample=Image.LANCZOS)
+	return img.resize((size,size), resample=Image.Resampling.LANCZOS)
 
 def stitch(imlist, numImgWide, numImgTall):
 	imgWidth = imlist[0].size[0]
 	imgHeight = imlist[0].size[1]
 	new_im = Image.new('RGB', (numImgWide * imgWidth,  numImgTall * imgHeight))
 	currentImg = 0
-	for i in xrange(numImgTall):
+	for i in range(numImgTall):
 		y = imgHeight * i
-		for j in xrange(numImgWide):
+		for j in range(numImgWide):
 			x = imgWidth * j
 			try:
 				new_im.paste(imlist[currentImg], (x,y))
 			except:
-				print "Image at " + str(currentImg) + " does not exist."
+				print("Image at " + str(currentImg) + " does not exist.")
 			currentImg = currentImg + 1
 	return new_im
 
@@ -64,13 +64,13 @@ if __name__ == '__main__':
 		imlist.append(img)
 		if progress%10 == 0:
 			percentage = (progress / float(total)) * 100
-			print "Progress: " + str(int(percentage)) + "%"
+			print("Progress: " + str(int(percentage)) + "%")
 		progress = progress+1
-	print "Progress: 100% -stitching photos together now."
+	print("Progress: 100% -stitching photos together now.")
 	rows = 28 * ((300 * mod)/float(size)) #int(math.sqrt(len(imlist)))
 	cols = 28 * ((300 * mod)/float(size)) #int(math.sqrt(len(imlist)))
 	fname = 'Patchwork.jpeg'
-	print int(cols)
+	print(int(cols))
 	i = 0
 	shuffle(imlist)
 	while os.path.isfile(fname):
