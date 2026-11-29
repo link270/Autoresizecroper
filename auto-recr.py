@@ -5,7 +5,7 @@
 # Useage: python auto-recr.py {PATH-TO-SOURCE} {PATH-TO-DESTINATION}
 ###
 
-import re
+import argparse
 import sys
 import os
 import fnmatch
@@ -14,21 +14,19 @@ from PIL import Image, ImageFilter
 from random import shuffle
 
 def generate_file_names(fnpat, rootdir):
-	for dirpath, dirnames, filenames in os.walk(rootdir):
+	def report_error(error):
+		print(f"Skipping folder: {error}", file=sys.stderr)
+
+	for dirpath, dirnames, filenames in os.walk(rootdir, onerror=report_error):
 		for filename in filenames:
 			if filename.lower().endswith(fnpat):
 				yield os.path.join(dirpath, filename)
 
 def crop(img):
-	newSize = findNewSize(min(img.size))
-	h_padding = (newSize - img.size[0]) // 2
-	v_padding = (newSize - img.size[1]) // 2
-	return img.crop((-h_padding, -v_padding, img.size[0]+h_padding, img.size[1]+v_padding))
-
-def findNewSize(size):
-	while size%100 != 0:
-		size = size-1
-	return size
+	side = min(img.size)
+	left = (img.width - side) // 2
+	top = (img.height - side) // 2
+	return img.crop((left, top, left + side, top + side))
 
 def resize(img, size):
 	return img.resize((size,size), resample=Image.Resampling.LANCZOS)
@@ -63,24 +61,36 @@ def save_collage(img, destination):
 
 #This section will resize and recrop all of the images then stitch them back together into one latger image containing all of the photos.
 if __name__ == '__main__':
+	parser = argparse.ArgumentParser(description="Make a shuffled photo collage.")
+	parser.add_argument("source", help="folder containing photos")
+	parser.add_argument("destination", help="existing folder for the collage")
+	args = parser.parse_args()
+	if not os.path.isdir(args.source):
+		parser.error(f"Source folder does not exist or is not a directory: {args.source}")
+	if not os.path.isdir(args.destination):
+		parser.error(f"Output folder does not exist or is not a directory: {args.destination}")
+
 	imlist = []
-	progress = 0
-	total = 0
 	mod = 1 #Editing this number will increse or decrese the size of your images.
 	size = (225 * mod)
-	for fn in generate_file_names((".png", ".jpg", ".jpeg", ".tif"), sys.argv[1]):
-		total += 1
-	for fn in generate_file_names((".png", ".jpg", ".jpeg", ".tif"), sys.argv[1]):
-		img = Image.open(fn)
-		img = resize(crop(img), size)
-		imlist.append(img)
+	files = list(generate_file_names((".png", ".jpg", ".jpeg", ".tif"), args.source))
+	for progress, fn in enumerate(files, start=1):
+		try:
+			with Image.open(fn) as img:
+				imlist.append(resize(crop(img), size))
+		except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as error:
+			print(f"Skipping {fn}: {error}", file=sys.stderr)
 		if progress%10 == 0:
-			percentage = (progress / float(total)) * 100
+			percentage = (progress / len(files)) * 100
 			print("Progress: " + str(int(percentage)) + "%")
-		progress = progress+1
+	if not imlist:
+		sys.exit(f"No usable images found in {args.source}")
 	print("Progress: 100% -stitching photos together now.")
 	shuffle(imlist)
-	save_collage(stitch(imlist), sys.argv[2])
+	try:
+		save_collage(stitch(imlist), args.destination)
+	except OSError as error:
+		sys.exit(f"Could not save collage in {args.destination}: {error}")
 		
 #This section will resize and crop the images and save them to the provided folder with the provided filetype
 #if __name__ == '__main__':

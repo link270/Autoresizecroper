@@ -1,6 +1,6 @@
 ## Automatic crop and resizer tool with stiching abilities
 
-#### This tool is designed to take a folder containing different images, cropping them to the same aspect ration then resizing them to the same size squares
+The script searches a folder and its subfolders for `.jpg`, `.jpeg`, `.png`, and `.tif` images. It takes the largest centered square from each photo, resizes it to 225 × 225 pixels, and shuffles the tiles into a collage.
 
 ### Run with Python 3.15
 
@@ -11,10 +11,7 @@ python -m pip install Pillow
 python auto-recr.py "photos" "output"
 ```
 
-Limitations:
-* Will only work with .jpg and .png without some editing
-* Will only make squares of a resolution divisible by 100X100 pixels at the moment.
-* Doesn't currently have the ability to specify any details regarding the images.
+The script reports unreadable images by filename and continues with the remaining photos. If the source folder contains no usable images, it exits with an error and leaves the output folder untouched.
 
 
 #### There is additional capabilitied to then stitch all the images together into a larger square image 
