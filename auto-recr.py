@@ -8,9 +8,8 @@
 import argparse
 import sys
 import os
-import fnmatch
 import math
-from PIL import Image, ImageFilter
+from PIL import Image, ImageOps
 from random import shuffle
 
 def generate_file_names(fnpat, rootdir):
@@ -59,24 +58,43 @@ def save_collage(img, destination):
 			raise
 		return
 
-#This section will resize and recrop all of the images then stitch them back together into one latger image containing all of the photos.
 if __name__ == '__main__':
-	parser = argparse.ArgumentParser(description="Make a shuffled photo collage.")
+	parser = argparse.ArgumentParser(description="Make a shuffled collage or a color-matched photo mosaic.")
 	parser.add_argument("source", help="folder containing photos")
 	parser.add_argument("destination", help="existing folder for the collage")
+	parser.add_argument("--main-image", help="photo to recreate with the smaller images")
 	args = parser.parse_args()
 	if not os.path.isdir(args.source):
 		parser.error(f"Source folder does not exist or is not a directory: {args.source}")
 	if not os.path.isdir(args.destination):
 		parser.error(f"Output folder does not exist or is not a directory: {args.destination}")
 
+	master = None
+	if args.main_image:
+		try:
+			from mosaic import make_mosaic
+		except ModuleNotFoundError as error:
+			if error.name not in {"numpy", "scipy"}:
+				raise
+			sys.exit("Main-image mode needs NumPy and SciPy. Run: python -m pip install numpy scipy")
+		try:
+			with Image.open(args.main_image) as img:
+				master = ImageOps.exif_transpose(img).convert("RGB")
+		except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as error:
+			sys.exit(f"Could not read main image {args.main_image}: {error}")
+
 	imlist = []
 	mod = 1 #Editing this number will increse or decrese the size of your images.
 	size = (225 * mod)
 	files = list(generate_file_names((".png", ".jpg", ".jpeg", ".tif"), args.source))
+	if master is not None:
+		main_path = os.path.normcase(os.path.realpath(args.main_image))
+		files = sorted(fn for fn in files if os.path.normcase(os.path.realpath(fn)) != main_path)
 	for progress, fn in enumerate(files, start=1):
 		try:
 			with Image.open(fn) as img:
+				if master is not None:
+					img = ImageOps.exif_transpose(img).convert("RGB")
 				imlist.append(resize(crop(img), size))
 		except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as error:
 			print(f"Skipping {fn}: {error}", file=sys.stderr)
@@ -86,19 +104,12 @@ if __name__ == '__main__':
 	if not imlist:
 		sys.exit(f"No usable images found in {args.source}")
 	print("Progress: 100% -stitching photos together now.")
-	shuffle(imlist)
+	if master is None:
+		shuffle(imlist)
+		collage = stitch(imlist)
+	else:
+		collage = make_mosaic(imlist, master)
 	try:
-		save_collage(stitch(imlist), args.destination)
+		save_collage(collage, args.destination)
 	except OSError as error:
 		sys.exit(f"Could not save collage in {args.destination}: {error}")
-		
-#This section will resize and crop the images and save them to the provided folder with the provided filetype
-#if __name__ == '__main__':
-#	i=0
-# 	for fn in generate_file_names("*.jpg" or "*.png", sys.argv[1]):
-# 		size = 500
-# 		img = Image.open(fn)
-# 		img = resize(crop(img), size)
-# 		img.save(sys.argv[2] + str(i) + '.' + 'jpeg', 'JPEG', quality = 95, dpi = (300,300))
-# 		i = i+1
-		#img2.save(sys.argv[2] + str(i) + '.' + sys.argv[3])

@@ -1,4 +1,5 @@
 /test
+__pycache__/
 
 *.jpg
 *.gif
@@ -6,6 +7,9 @@
 *.svg
 *.ico
 *.jpeg
+
+!/samples/tiles/*/*.jpg
+!/samples/masters/*.jpg
 
 *.wmv
 *.mpg

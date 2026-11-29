@@ -12,6 +12,57 @@ SCRIPT = Path(__file__).resolve().parents[1] / "auto-recr.py"
 
 
 class CollageTests(unittest.TestCase):
+    def test_matching_preserves_quadrant_layout_and_uses_each_tile_once(self):
+        from mosaic import match_tiles
+
+        left = Image.new("RGB", (20, 20), "red")
+        left.paste("blue", (10, 0, 20, 20))
+        right = left.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+        target = Image.new("RGB", (40, 20))
+        target.paste(right)
+        target.paste(left, (20, 0))
+        order = match_tiles([left, right], target, [(0, 0, 20, 20), (20, 0, 40, 20)])
+        self.assertEqual(list(order), [1, 0])
+
+    def test_mosaic_grid_covers_every_pixel(self):
+        from mosaic import grid_boxes
+
+        for count, aspect in [(1, 1), (7, 0.65), (13, 1.5), (3, 50)]:
+            size, boxes = grid_boxes(count, aspect, 40)
+            self.assertEqual(len(boxes), count)
+            mask = Image.new("L", size)
+            area = 0
+            for left, top, right, bottom in boxes:
+                mask.paste(255, (left, top, right, bottom))
+                area += (right - left) * (bottom - top)
+            self.assertEqual(mask.getextrema(), (255, 255))
+            self.assertEqual(area, size[0] * size[1])
+
+    def test_main_image_cli_keeps_broad_color_and_signed_tile_detail(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "photos"
+            source.mkdir()
+            tile = Image.new("L", (225, 225), 70)
+            tile.paste(190, (112, 0, 225, 225))
+            tile.save(source / "tile.png")
+            master = source / "main.png"
+            Image.new("RGB", (60, 60), (100, 145, 90)).save(master)
+            command = [sys.executable, SCRIPT, source, root, "--main-image", master]
+            subprocess.run(command, check=True, capture_output=True)
+            with Image.open(root / "Patchwork.jpeg") as result:
+                # One source tile: the nested main image must not count as a second.
+                self.assertEqual(result.size, (225, 225))
+                for expected, actual in zip((100, 145, 90), result.getpixel((10, 100))):
+                    self.assertAlmostEqual(expected, actual, delta=3)
+                self.assertLess(result.getpixel((105, 100))[0], 95)
+                self.assertGreater(result.getpixel((120, 100))[0], 105)
+            master.write_bytes(b"bad image")
+            failed = subprocess.run(command, capture_output=True, text=True)
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertIn("Could not read main image", failed.stderr)
+            self.assertFalse((root / "Patchwork_1.jpeg").exists())
+
     def test_crop_keeps_largest_centered_square(self):
         crop = runpy.run_path(str(SCRIPT))["crop"]
         for width, height in [(199, 199), (12, 5), (5, 12), (1, 1)]:
