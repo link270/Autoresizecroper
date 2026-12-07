@@ -12,6 +12,19 @@ import math
 from PIL import Image, ImageOps
 from random import shuffle
 
+HEIF_EXTENSIONS = (".heic", ".heif")
+PHOTO_EXTENSIONS = (".png", ".jpg", ".jpeg", ".tif") + HEIF_EXTENSIONS
+
+def open_photo(path):
+	if path.lower().endswith(HEIF_EXTENSIONS):
+		try:
+			from pillow_heif import HeifImagePlugin  # Registers HEIF with Pillow on import.
+		except ModuleNotFoundError as error:
+			if error.name != "pillow_heif":
+				raise
+			raise OSError("HEIC support requires: python -m pip install pillow-heif") from error
+	return Image.open(path)
+
 def generate_file_names(fnpat, rootdir):
 	def report_error(error):
 		print(f"Skipping folder: {error}", file=sys.stderr)
@@ -63,7 +76,10 @@ if __name__ == '__main__':
 	parser.add_argument("source", help="folder containing photos")
 	parser.add_argument("destination", help="existing folder for the collage")
 	parser.add_argument("--main-image", help="photo to recreate with the smaller images")
+	parser.add_argument("--subtle-tiles", action="store_true", help="favor the main image's colors and soften tile contrast")
 	args = parser.parse_args()
+	if args.subtle_tiles and not args.main_image:
+		parser.error("--subtle-tiles requires --main-image")
 	if not os.path.isdir(args.source):
 		parser.error(f"Source folder does not exist or is not a directory: {args.source}")
 	if not os.path.isdir(args.destination):
@@ -78,7 +94,7 @@ if __name__ == '__main__':
 				raise
 			sys.exit("Main-image mode needs NumPy and SciPy. Run: python -m pip install numpy scipy")
 		try:
-			with Image.open(args.main_image) as img:
+			with open_photo(args.main_image) as img:
 				master = ImageOps.exif_transpose(img).convert("RGB")
 		except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as error:
 			sys.exit(f"Could not read main image {args.main_image}: {error}")
@@ -86,14 +102,14 @@ if __name__ == '__main__':
 	imlist = []
 	mod = 1 #Editing this number will increse or decrese the size of your images.
 	size = (225 * mod)
-	files = list(generate_file_names((".png", ".jpg", ".jpeg", ".tif"), args.source))
+	files = list(generate_file_names(PHOTO_EXTENSIONS, args.source))
 	if master is not None:
 		main_path = os.path.normcase(os.path.realpath(args.main_image))
 		files = sorted(fn for fn in files if os.path.normcase(os.path.realpath(fn)) != main_path)
 	for progress, fn in enumerate(files, start=1):
 		try:
-			with Image.open(fn) as img:
-				if master is not None:
+			with open_photo(fn) as img:
+				if master is not None or img.format == "HEIF":
 					img = ImageOps.exif_transpose(img).convert("RGB")
 				imlist.append(resize(crop(img), size))
 		except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as error:
@@ -108,7 +124,7 @@ if __name__ == '__main__':
 		shuffle(imlist)
 		collage = stitch(imlist)
 	else:
-		collage = make_mosaic(imlist, master)
+		collage = make_mosaic(imlist, master, subtle_tiles=args.subtle_tiles)
 	try:
 		save_collage(collage, args.destination)
 	except OSError as error:

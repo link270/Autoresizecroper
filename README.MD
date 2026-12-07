@@ -1,6 +1,6 @@
 # Photo collages and mosaics
 
-The script searches a folder and its subfolders for `.jpg`, `.jpeg`, `.png`, and `.tif` images. It takes the largest centered square from each photo, resizes it to 225 × 225 pixels, and shuffles the tiles into a collage.
+The script searches a folder and its subfolders for `.jpg`, `.jpeg`, `.png`, `.tif`, `.heic`, and `.heif` images. It takes the largest centered square from each photo, resizes it to 225 × 225 pixels, and shuffles the tiles into a collage.
 
 ### Run with Python 3.15
 
@@ -12,6 +12,8 @@ python auto-recr.py "photos" "output"
 ```
 
 The script reports unreadable images by filename and continues with the remaining photos. If the source folder contains no usable images, it exits with an error and leaves the output folder untouched.
+
+For HEIC or HEIF photos, install the decoder with `python -m pip install pillow-heif`. Both source tiles and the main image can use these formats. The script decodes them in memory.
 
 
 The shuffled collage uses the smallest square grid that fits all the photos. Unused cells are black. Both modes save `Patchwork.jpeg` in the output folder and try numbered names when it already exists.
@@ -26,6 +28,8 @@ python auto-recr.py samples/tiles output --main-image samples/masters/red-panda-
 ```
 
 Each source photo appears once. The mosaic follows the main image's proportions and varies the number of photos per row to fill the frame. Extreme panoramas are center-cropped to keep individual photos recognizable. A main image inside the source folder is excluded from the tiles.
+
+Add `--subtle-tiles` to the main-image command for a wall portrait. It keeps the same tile placements, preserves sharper edges in the master, and reduces the tiles' color and contrast. Zoom in to see the smaller photos.
 
 Placement uses a two-by-two color sample from each photo and each destination cell. It compares their average color and quadrant colors in CIELAB, then finds the one-to-one assignment with the lowest total squared distance.
 

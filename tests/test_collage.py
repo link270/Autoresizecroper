@@ -1,4 +1,5 @@
 import runpy
+from importlib.util import find_spec
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,48 @@ SCRIPT = Path(__file__).resolve().parents[1] / "auto-recr.py"
 
 
 class CollageTests(unittest.TestCase):
+    def test_subtle_tiles_reduces_color_cast_and_keeps_detail(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "tiles"
+            source.mkdir()
+            tile = Image.new("RGB", (225, 225), (165, 65, 35))
+            tile.paste((65, 200, 190), (112, 0, 225, 225))
+            tile.save(source / "tile.png")
+            master = root / "master.png"
+            Image.new("RGB", tile.size, "gray").save(master)
+            command = [sys.executable, SCRIPT, source, root, "--main-image", master]
+            for flags in ([], ["--subtle-tiles"]):
+                subprocess.run(command + flags, check=True, capture_output=True)
+            with Image.open(root / "Patchwork.jpeg") as current, Image.open(root / "Patchwork_1.jpeg") as subtle:
+                plain = current.getpixel((105, 100))
+                muted = subtle.getpixel((105, 100))
+                self.assertLess(max(muted) - min(muted), (max(plain) - min(plain)) / 3)
+                luma = subtle.convert("L")
+                self.assertGreater(luma.getpixel((119, 100)) - luma.getpixel((105, 100)), 5)
+
+    @unittest.skipUnless(find_spec("pillow_heif"), "optional HEIC decoder is not installed")
+    def test_heic_tile_and_heif_master(self):
+        from pillow_heif import register_heif_opener
+
+        register_heif_opener()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "photos"
+            source.mkdir()
+            Image.new("RGB", (96, 64), "red").save(source / "tile.HEIC", format="HEIF")
+            master = root / "main.heif"
+            Image.new("RGB", (64, 64), "blue").save(master, format="HEIF")
+            command = [sys.executable, SCRIPT, source, root]
+            for args, name, channel in [
+                ([], "Patchwork.jpeg", 0),
+                (["--main-image", master], "Patchwork_1.jpeg", 2),
+            ]:
+                subprocess.run(command + args, check=True, capture_output=True)
+                with Image.open(root / name) as result:
+                    self.assertEqual(result.size, (225, 225))
+                    self.assertGreater(result.getpixel((112, 112))[channel], 240)
+
     def test_matching_preserves_quadrant_layout_and_uses_each_tile_once(self):
         from mosaic import match_tiles
 

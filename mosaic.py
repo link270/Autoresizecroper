@@ -46,7 +46,7 @@ def match_tiles(tiles, target, boxes):
     return order
 
 
-def make_mosaic(tiles, master):
+def make_mosaic(tiles, master, *, subtle_tiles=False):
     """Combine a low-pass master with the signed high-pass detail of each tile."""
     tile_size = tiles[0].width
     size, boxes = grid_boxes(len(tiles), master.width / master.height, tile_size)
@@ -55,7 +55,8 @@ def make_mosaic(tiles, master):
 
     # Scale filter widths with the tiles. Filtering the master across cell boundaries
     # preserves continuous shapes. Filtering each photo separately avoids seam halos.
-    result = target.filter(ImageFilter.GaussianBlur(tile_size / 22))
+    master_blur = tile_size / 64 if subtle_tiles else tile_size / 22
+    result = target.filter(ImageFilter.GaussianBlur(master_blur))
     del target
     for box, index in zip(boxes, order):
         cell_size = (box[2] - box[0], box[3] - box[1])
@@ -63,6 +64,12 @@ def make_mosaic(tiles, master):
         smooth = photo.filter(ImageFilter.GaussianBlur(tile_size / 12))
         detail = np.asarray(photo, dtype=np.int16) - np.asarray(smooth)
         broad_color = np.asarray(result.crop(box))
-        pixels = np.clip(broad_color + 0.70 * detail, 0, 255).astype(np.uint8)
+        if subtle_tiles:
+            # Keep more tile shading than tile color, so skin tones follow the master.
+            luma = detail @ np.array([0.299, 0.587, 0.114], dtype=np.float32)
+            overlay = 0.40 * luma[:, :, None] + 0.08 * (detail - luma[:, :, None])
+        else:
+            overlay = 0.70 * detail
+        pixels = np.clip(broad_color + overlay, 0, 255).astype(np.uint8)
         result.paste(Image.fromarray(pixels), box)
     return result
